@@ -1,9 +1,9 @@
 {
   "packageName": "com.example.cherytenetcontrol",
-  "versionCode": 490,
-  "versionName": "8.0.37",
-  "apkUrl": "https://github.com/erlanalina-oss/Chery-TENET-Control/releases/download/v8.0.37/app-release.apk",
-  "sizeBytes": 10906680,
-  "notes": "CHERY TENET CONTROL — 8.0.37\n\n🔥📱 ГЛАВНОЕ ОБНОВЛЕНИЕ — МОБИЛЬНОЕ ПРИЛОЖЕНИЕ ДЛЯ iPhone И Android!\n\nТеперь управляйте своим автомобилем прямо с телефона!\n\n• Управление подогревами и настройка автокомфорта.\n• Состояние автомобиля и его местоположение на карте.\n• Уведомления и история поездок.\n• Сервисная книжка и учёт расходов.\n\n📲 Как установить: Настройки → «Мобильное управление» → отсканировать QR-код.\n\n❗ Для удалённой работы магнитола должна иметь доступ к интернету, например через USB-модем.\n\nДополнительные исправления:\n• Доработаны подогревы Tiggo 4 Pro и Tiggo 7 Pro Max дорестайлинг.\n• Исправлено расположение кнопок подогревов во всех темах.\n\nРаботу подогревов указанных моделей необходимо проверить на автомобиле.",
-  "sha256": "2808a60f51926ade63f3a03ae78498dfa10ced6d874ef89404fd53513206df46"
+  "versionCode": 503,
+  "versionName": "8.0.50",
+  "apkUrl": "https://github.com/erlanalina-oss/Chery-TENET-Control/releases/download/v8.0.50/app-release.apk",
+  "sizeBytes": 10955832,
+  "notes": "CHERY TENET CONTROL — 8.0.50\n\n• Исправлено автоматическое подключение Wi-Fi при дистанционном запуске двигателя.\n• Переработано управление подогревами сидений Chery Tiggo 4 Pro.\n\nРаботу подогревов необходимо подтвердить на автомобиле.",
+  "sha256": "a9e8b9794d4a82940ebe68e4ee95a497cf6eeda3dac942fc26b6835fcadaf192"
 }
