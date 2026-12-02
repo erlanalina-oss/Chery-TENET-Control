@@ -1,0 +1,105 @@
+name: Publish approved Chery TENET Control 8.0.50
+on:
+  push:
+    branches: ['publish/8.0.50']
+    paths: ['.github/workflows/publish-850.yml']
+permissions:
+  contents: write
+concurrency:
+  group: chery-tenet-main-app-update
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RELEASE_TAG: v8.0.50
+      EXPECTED_SHA: a9e8b9794d4a82940ebe68e4ee95a497cf6eeda3dac942fc26b6835fcadaf192
+      EXPECTED_SIZE: '10955832'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v4
+      - run: sdkmanager 'build-tools;34.0.0'
+      - name: Verify exact approved APK and certificate
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 --silent --show-error --output "$RUNNER_TEMP/transfer.zip" 'https://sdmntpreastus3.oaiusercontent.com/files/00000000-a604-8212-84f9-023b4e571b7f/raw?se=2026-12-02T15%3A08%3A03Z&sp=r&sv=2026-06-06&sr=b&scid=49e47a5d-98f8-5f98-846c-876e7789b566&skoid=9b9c502c-68d7-438f-bea0-600feb684c90&sktid=a48cca56-e6da-484e-a814-9c849652bcb3&skt=2026-12-02T14%3A22%3A33Z&ske=2026-12-03T14%3A22%3A33Z&sks=b&skv=2026-06-06&sig=GJNDi0n1bxK8Bij0cb/5F2UvUE1pyl7bgFt6gZV5aY8%3D'
+          python3 - <<'PY'
+          import pathlib,zipfile,hashlib,os
+          root=pathlib.Path(os.environ['RUNNER_TEMP'])
+          with zipfile.ZipFile(root/'transfer.zip') as z:
+              names=[n for n in z.namelist() if n.endswith('.apk')]
+              assert len(names)==1,names
+              apk=z.read(names[0])
+          assert len(apk)==int(os.environ['EXPECTED_SIZE'])
+          assert hashlib.sha256(apk).hexdigest()==os.environ['EXPECTED_SHA']
+          (root/'app-release.apk').write_bytes(apk)
+          PY
+          APK="$RUNNER_TEMP/app-release.apk"
+          TOOLS="$ANDROID_HOME/build-tools/34.0.0"
+          "$TOOLS/aapt" dump badging "$APK" > "$RUNNER_TEMP/badging"
+          grep -F "package: name='com.example.cherytenetcontrol' versionCode='503' versionName='8.0.50'" "$RUNNER_TEMP/badging"
+          python3 - "$RUNNER_TEMP/badging" <<'PY'
+          import pathlib,re,sys
+          s=pathlib.Path(sys.argv[1]).read_text()
+          m=re.search(r"^sdkVersion:'(\d+)'",s,re.M)
+          assert m and int(m.group(1))<=28
+          PY
+          "$TOOLS/apksigner" verify --min-sdk-version 28 --print-certs "$APK" > "$RUNNER_TEMP/new-certs"
+          gh release download v8.0.17 --pattern app-release.apk --output "$RUNNER_TEMP/old.apk"
+          echo '68216c67c47d3be32188848dfdc12c1ec75bfad1a067701d853be2a2a9ec1ffd  '"$RUNNER_TEMP/old.apk" | sha256sum -c
+          "$TOOLS/apksigner" verify --min-sdk-version 28 --print-certs "$RUNNER_TEMP/old.apk" > "$RUNNER_TEMP/old-certs"
+          diff <(grep 'certificate SHA-256 digest:' "$RUNNER_TEMP/new-certs") <(grep 'certificate SHA-256 digest:' "$RUNNER_TEMP/old-certs")
+          git fetch origin main
+          git show origin/main:update.json > "$RUNNER_TEMP/current-update.json"
+          python3 - <<'PY'
+          import json,os,pathlib
+          p=json.loads(pathlib.Path(os.environ['RUNNER_TEMP'],'current-update.json').read_text())
+          assert p['packageName']=='com.example.cherytenetcontrol'
+          assert int(p['versionCode'])<503,p
+          PY
+          cp transfer-850/notes.txt "$RUNNER_TEMP/notes.txt"
+      - name: Publish approved release and verify public APK
+        run: |
+          set -euo pipefail
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            echo 'Release already exists; refusing overwrite'
+            exit 1
+          fi
+          gh release create "$RELEASE_TAG" "$RUNNER_TEMP/app-release.apk" --target "$(git rev-parse origin/main)" --title 'CHERY TENET CONTROL — 8.0.50' --notes-file "$RUNNER_TEMP/notes.txt" --draft
+          gh release view "$RELEASE_TAG" --json assets > "$RUNNER_TEMP/release-draft.json"
+          python3 - <<'PY'
+          import json,pathlib,os
+          a=json.loads(pathlib.Path(os.environ['RUNNER_TEMP'],'release-draft.json').read_text())['assets']
+          assert len(a)==1 and a[0]['name']=='app-release.apk' and a[0]['size']==int(os.environ['EXPECTED_SIZE']),a
+          PY
+          gh release edit "$RELEASE_TAG" --draft=false --latest
+          curl --fail --location --retry 5 --retry-all-errors --output "$RUNNER_TEMP/public.apk" "https://github.com/$GITHUB_REPOSITORY/releases/download/$RELEASE_TAG/app-release.apk"
+          cmp "$RUNNER_TEMP/app-release.apk" "$RUNNER_TEMP/public.apk"
+          echo "$EXPECTED_SHA  $RUNNER_TEMP/public.apk" | sha256sum -c
+      - name: Activate update after verifying published APK
+        run: |
+          set -euo pipefail
+          git fetch origin main
+          git switch --detach origin/main
+          python3 - <<'PY'
+          import json,pathlib,os,hashlib
+          p=pathlib.Path('update.json')
+          old=json.loads(p.read_text())
+          assert old['packageName']=='com.example.cherytenetcontrol'
+          assert int(old['versionCode'])<=503,old
+          b=pathlib.Path(os.environ['RUNNER_TEMP'],'public.apk').read_bytes()
+          data={'packageName':old['packageName'],'versionCode':503,'versionName':'8.0.50','apkUrl':'https://github.com/'+os.environ['GITHUB_REPOSITORY']+'/releases/download/v8.0.50/app-release.apk','sizeBytes':len(b),'notes':pathlib.Path(os.environ['RUNNER_TEMP'],'notes.txt').read_text().strip(),'sha256':hashlib.sha256(b).hexdigest()}
+          assert int(old['versionCode'])<503 or old==data,old
+          p.write_text(json.dumps(data,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
+          PY
+          git add update.json
+          if git diff --cached --quiet; then echo 'Manifest already current'; exit 0; fi
+          git -c user.name=github-actions[bot] -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -m 'Publish verified 8.0.50 update for all users'
+          git push origin HEAD:main
