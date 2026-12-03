@@ -1,5 +1,7 @@
 # CHERY TENET CONTROL — HUD Speed 70 MOD
 
+**[Открыть / скачать PDF-инструкцию со скриншотами](https://raw.githubusercontent.com/erlanalina-oss/Chery-TENET-Control/main/docs/HUD_Speed_70_MOD_Instruction.pdf)**
+
 ## Установка и активация антирадара на приборке
 
 Настройку выполняйте на стоящем автомобиле. Для загрузки приложения и базы камер требуется интернет.
@@ -17,4 +19,4 @@
 
 Проверьте отображение HUD на приборке. Антирадар не заменяет соблюдение ограничений скорости и дорожных знаков.
 
-[Открыть PDF-инструкцию с фотографиями (5 страниц)](hud.pdf).
+[Открыть PDF-инструкцию со скриншотами](https://raw.githubusercontent.com/erlanalina-oss/Chery-TENET-Control/main/docs/HUD_Speed_70_MOD_Instruction.pdf).
