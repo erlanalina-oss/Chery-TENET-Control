@@ -1,0 +1,56 @@
+name: Replace HUD Speed in store with verified 8.0.60 companion
+on:
+  push:
+    branches: ['publish-hud70-volume-860']
+    paths: ['.github/workflows/publish-hud70-volume-860.yml']
+permissions:
+  contents: write
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Assemble and verify exact signed APK
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import base64,hashlib,pathlib
+          parts=sorted(pathlib.Path("hud-transfer").glob("*.b64"))
+          assert len(parts)==21
+          data=b"".join(base64.b64decode(p.read_text(),validate=True) for p in parts)
+          assert len(data)==15224952
+          assert hashlib.sha256(data).hexdigest()=="9695a60263873930d5a1fd2793b71ad958c2f66a4aa46d0ac41ce4b563df18be"
+          pathlib.Path("/tmp/HUDSpeed70-TENET-VOLUME.apk").write_bytes(data)
+          PY
+      - name: Verify APK on Android 9
+        run: |
+          set -euo pipefail
+          sdkmanager 'build-tools;34.0.0'
+          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --min-sdk-version 28 /tmp/HUDSpeed70-TENET-VOLUME.apk
+          "$ANDROID_HOME/build-tools/34.0.0/aapt" dump badging /tmp/HUDSpeed70-TENET-VOLUME.apk > /tmp/hud-badging
+          grep -F "package: name='air.StrelkaHUDFREE' versionCode='70000002' versionName='70.0'" /tmp/hud-badging
+      - name: Replace only HUD entry and APK in main
+        run: |
+          set -euo pipefail
+          git fetch origin main
+          git checkout -B store-publish origin/main
+          cp /tmp/HUDSpeed70-TENET-VOLUME.apk store/HUDSpeed70-TENET-VOLUME.apk
+          git rm store/antiradar-hud-speed-lite-androeed.store-0-1740089640.apk
+          python3 - <<'PY'
+          import json,pathlib,copy
+          p=pathlib.Path("store/catalog.json")
+          c=json.loads(p.read_text())
+          old=copy.deepcopy(c)
+          items=[a for a in c["apps"] if a["packageName"]=="air.StrelkaHUDFREE"]
+          assert len(items)==1
+          items[0].update(title="HUD Speed 70 MOD",description="Антирадар на приборке, автозапуск, сохранение положения и регулировка громкости. Для Chery TENET Control 8.0.60. Старую версию HUD Speed необходимо удалить перед установкой.",apkUrl="https://raw.githubusercontent.com/erlanalina-oss/Chery-TENET-Control/main/store/HUDSpeed70-TENET-VOLUME.apk",sha256="9695a60263873930d5a1fd2793b71ad958c2f66a4aa46d0ac41ce4b563df18be",sizeBytes=15224952)
+          c["updatedAt"]="2026-12-03"
+          assert [a for a in c["apps"] if a["packageName"]!="air.StrelkaHUDFREE"]==[a for a in old["apps"] if a["packageName"]!="air.StrelkaHUDFREE"]
+          p.write_text(json.dumps(c,ensure_ascii=False,indent=2)+"\n")
+          PY
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add store/HUDSpeed70-TENET-VOLUME.apk store/catalog.json
+          git diff --cached --stat
+          git commit -m 'Replace HUD Speed store APK with verified TENET volume mod'
+          git push origin HEAD:main
