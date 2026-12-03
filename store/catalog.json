@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "storeName": "Chery TENET Store",
-  "updatedAt": "2026-11-21",
+  "updatedAt": "2026-12-03",
   "apps": [
     {
       "title": "Fast Task Killer",
@@ -28,15 +28,15 @@
       "minSdk": 21
     },
     {
-      "title": "HUD Speed",
+      "title": "HUD Speed 70 MOD",
       "packageName": "air.StrelkaHUDFREE",
       "versionCode": 70000002,
       "versionName": "70.0",
       "category": "Приложения",
-      "description": "Антирадар",
-      "apkUrl": "https://raw.githubusercontent.com/erlanalina-oss/Chery-TENET-Control/main/store/antiradar-hud-speed-lite-androeed.store-0-1740089640.apk",
-      "sha256": "c5ffedfd7653543891117db12d27e4bd4e1e64f96f09d0a3f2d4bb8957574d53",
-      "sizeBytes": 15023933,
+      "description": "Антирадар для Chery TENET Control 8.0.60: вывод на приборку, автозапуск, сохранение положения и громкость оповещений. Для установки требуется удалить предыдущий HUD Speed (другая подпись).",
+      "apkUrl": "https://raw.githubusercontent.com/erlanalina-oss/Chery-TENET-Control/main/store/HUDSpeed70-TENET-VOLUME.apk",
+      "sha256": "9695a60263873930d5a1fd2793b71ad958c2f66a4aa46d0ac41ce4b563df18be",
+      "sizeBytes": 15224952,
       "minSdk": 21
     },
     {
