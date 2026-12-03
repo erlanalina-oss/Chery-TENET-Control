@@ -1,0 +1,45 @@
+name: Publish verified 8.0.61 QR release
+on:
+  push:
+    branches: ['publish/8.0.61-qr']
+    paths: ['.github/workflows/publish-8.0.61.yml']
+permissions:
+  contents: write
+concurrency:
+  group: publish-tenet-8-0-61
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Reassemble and verify the signed APK
+        run: |
+          set -euo pipefail
+          cat release-staging/parts/part-*.b64 | base64 --decode > app-release.apk
+          echo "4768fd5db8dfc2ab314ebf65bdd164ce7601dcf8eb0051067cadcc71036a1542  app-release.apk" | sha256sum -c
+          test "$(stat -c %s app-release.apk)" = 10988600
+      - name: Verify existing feed, create release and publish matching update.json
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/contents/update.json?ref=main" > current-content.json
+          python3 - <<'PY'
+          import json,base64
+          from pathlib import Path
+          v=json.loads(Path("current-content.json").read_text())
+          current=json.loads(base64.b64decode(v["content"]))
+          assert current["versionCode"]==503 and current["sha256"]=="a9e8b9794d4a82940ebe68e4ee95a497cf6eeda3dac942fc26b6835fcadaf192", "Current feed changed; stop for review"
+          PY
+          gh release create v8.0.61 app-release.apk --repo "$GITHUB_REPOSITORY" --target main --title "CHERY TENET CONTROL — 8.0.61" --notes-file release-staging/release-notes.txt
+          curl --fail --location --retry 3 'https://github.com/erlanalina-oss/Chery-TENET-Control/releases/download/v8.0.61/app-release.apk' -o published.apk
+          cmp app-release.apk published.apk
+          python3 - <<'PY'
+          import json,base64
+          from pathlib import Path
+          v=json.loads(Path("current-content.json").read_text())
+          payload=dict(message="Publish verified 8.0.61 QR update",sha=v["sha"],branch="main",content=base64.b64encode(Path("release-staging/update-8.0.61.json").read_bytes()).decode())
+          Path("publish-feed.json").write_text(json.dumps(payload))
+          PY
+          gh api --method PUT "repos/$GITHUB_REPOSITORY/contents/update.json" --input publish-feed.json --jq '.commit.sha'

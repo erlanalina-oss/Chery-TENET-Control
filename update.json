@@ -1,9 +1,0 @@
-{
-  "packageName": "com.example.cherytenetcontrol",
-  "versionCode": 503,
-  "versionName": "8.0.50",
-  "apkUrl": "https://github.com/erlanalina-oss/Chery-TENET-Control/releases/download/v8.0.50/app-release.apk",
-  "sizeBytes": 10955832,
-  "notes": "CHERY TENET CONTROL — 8.0.50\n\n• Исправлено автоматическое подключение Wi-Fi при дистанционном запуске двигателя.\n• Переработано управление подогревами сидений Chery Tiggo 4 Pro.\n\nРаботу подогревов необходимо подтвердить на автомобиле.",
-  "sha256": "a9e8b9794d4a82940ebe68e4ee95a497cf6eeda3dac942fc26b6835fcadaf192"
-}
