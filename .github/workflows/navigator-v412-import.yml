@@ -1,0 +1,105 @@
+name: Import approved Navigator V4.1.2
+on:
+  push:
+    branches: ['transfer/navigator-v412-20261208']
+    paths: ['.github/workflows/navigator-v412-import.yml']
+permissions:
+  contents: write
+concurrency:
+  group: navigator-v412-approved-transfer
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - name: Exchange ephemeral encryption key and download only approved APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TRANSFER_BRANCH: 'transfer/navigator-v412-20261208'
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir -p "$RUNNER_TEMP/nav-transfer"
+          D="$RUNNER_TEMP/nav-transfer"
+          trap 'rm -rf "$D"' EXIT
+          openssl genpkey -quiet -algorithm RSA -pkeyopt rsa_keygen_bits:3072 -out "$D/private.pem"
+          openssl pkey -in "$D/private.pem" -pubout -out "$D/public.pem"
+          gh api --method PUT "repos/$GITHUB_REPOSITORY/contents/.transfer/navigator-v412-public.pem" -f message="Temporary public key for approved Navigator transfer" -f branch="$TRANSFER_BRANCH" -f content="$(base64 -w0 "$D/public.pem")" >/dev/null
+          echo "Ephemeral public key is ready; no repository credentials will be transferred."
+          found=false
+          for i in $(seq 1 100); do
+            if gh api "repos/$GITHUB_REPOSITORY/contents/.transfer/navigator-v412-envelope.json?ref=$TRANSFER_BRANCH" --jq .content > "$D/envelope.b64" 2>/dev/null; then found=true; break; fi
+            sleep 5
+          done
+          test "$found" = true
+          base64 -d "$D/envelope.b64" > "$D/envelope.json"
+          python3 - "$D" <<'PY'
+          import json,base64,pathlib,sys
+          p=pathlib.Path(sys.argv[1]); j=json.loads((p/'envelope.json').read_text())
+          assert j['assetId']==848895098 and j['sha256']=='b943d85ead6f157e7f13f0677c1d15eb3ff632ece46a6221602eff504f99e35f'
+          (p/'wrapped.bin').write_bytes(base64.b64decode(j['key'],validate=True))
+          (p/'cipher.bin').write_bytes(base64.b64decode(j['cipher'],validate=True))
+          PY
+          openssl pkeyutl -decrypt -inkey "$D/private.pem" -pkeyopt rsa_padding_mode:oaep -pkeyopt rsa_oaep_md:sha256 -in "$D/wrapped.bin" -out "$D/password"
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 100000 -pass file:"$D/password" -in "$D/cipher.bin" -out "$D/url"
+          python3 - "$D" <<'PY'
+          import pathlib,sys,urllib.parse
+          p=pathlib.Path(sys.argv[1]); u=(p/'url').read_text().strip(); q=urllib.parse.urlsplit(u)
+          assert q.scheme=='https' and q.hostname in ('release-assets.githubusercontent.com','objects.githubusercontent.com') and not q.username and not q.password and not q.fragment
+          assert '"' not in u and '\n' not in u and '\r' not in u
+          (p/'curl.conf').write_text('url = "'+u+'"\n')
+          PY
+          curl --config "$D/curl.conf" --proto '=https' --proto-redir '=https' --fail --silent --show-error --location --retry 2 -o Yandex-Navigator-3.97.13-TENET-ALICE-TEXT-V4.1.2.apk
+          echo 'b943d85ead6f157e7f13f0677c1d15eb3ff632ece46a6221602eff504f99e35f  Yandex-Navigator-3.97.13-TENET-ALICE-TEXT-V4.1.2.apk' | sha256sum -c -
+          test "$(stat -c %s Yandex-Navigator-3.97.13-TENET-ALICE-TEXT-V4.1.2.apk)" = 121008910
+      - name: Verify original signing certificate and public release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          APK=Yandex-Navigator-3.97.13-TENET-ALICE-TEXT-V4.1.2.apk
+          curl -fsSL --retry 3 'https://github.com/erlanalina-oss/Chery-TENET-Control/releases/download/store-001/Yandex_Navigator_3_97_13_V4_1_1_ALICE_MIC_FIRST_START_FIX.apk' -o old.apk
+          echo '2de93d3a459b182fc7060b605655eebe65d3960c03c74e7d747bd0922d108842  old.apk' | sha256sum -c -
+          TOOLS="$ANDROID_HOME/build-tools/34.0.0"
+          "$TOOLS/apksigner" verify --print-certs old.apk > old.cert
+          "$TOOLS/apksigner" verify --print-certs "$APK" > new.cert
+          diff <(grep 'certificate SHA-256 digest:' old.cert) <(grep 'certificate SHA-256 digest:' new.cert)
+          "$TOOLS/aapt" dump badging "$APK" > badging
+          grep -F "package: name='ru.yandex.yandexnavi' versionCode='39713001' versionName='3.97.13-v4.1.1'" badging
+          grep -F "sdkVersion:'17'" badging
+          test "$(gh api "repos/$GITHUB_REPOSITORY" --jq .private)" = false
+          test "$(gh release view store-001 --repo "$GITHUB_REPOSITORY" --json isDraft --jq .isDraft)" = false
+          if ! gh release view store-001 --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name' | grep -Fxq "$APK"; then
+            gh release upload store-001 "$APK" --repo "$GITHUB_REPOSITORY"
+          fi
+          curl -fsSL --retry 4 "https://github.com/$GITHUB_REPOSITORY/releases/download/store-001/$APK" -o public.apk
+          echo 'b943d85ead6f157e7f13f0677c1d15eb3ff632ece46a6221602eff504f99e35f  public.apk' | sha256sum -c -
+          test "$(stat -c %s public.apk)" = 121008910
+      - name: Replace exactly one existing catalog entry and confirm
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import base64,json,subprocess,datetime,os
+          dest=os.environ['GITHUB_REPOSITORY']; endpoint=f'repos/{dest}/contents/store/catalog.json'
+          def gh(*args):return subprocess.check_output(['gh','api',*args],text=True)
+          meta=json.loads(gh(endpoint+'?ref=main')); catalog=json.loads(base64.b64decode(meta['content']))
+          assert catalog['schemaVersion']==1
+          entries=[a for a in catalog['apps'] if a['packageName']=='ru.yandex.yandexnavi']; assert len(entries)==1
+          entry=entries[0]; assert entry['sha256'] in ('2de93d3a459b182fc7060b605655eebe65d3960c03c74e7d747bd0922d108842','b943d85ead6f157e7f13f0677c1d15eb3ff632ece46a6221602eff504f99e35f')
+          assert entry['versionCode']==39713001
+          before=json.dumps([a for a in catalog['apps'] if a is not entry],sort_keys=True,ensure_ascii=False)
+          entry.update(description='Мод V4.1.2 для Chery TENET Control 8.1.33 и новее: передача голосовых команд и адресов напрямую Алисе, построение маршрута без повторного произнесения. Поддержка кнопки руля сохранена. Внутренний номер APK прежний; при необходимости установите поверх старой версии вручную.',apkUrl=f'https://github.com/{dest}/releases/download/store-001/Yandex-Navigator-3.97.13-TENET-ALICE-TEXT-V4.1.2.apk',sha256='b943d85ead6f157e7f13f0677c1d15eb3ff632ece46a6221602eff504f99e35f',sizeBytes=121008910)
+          assert json.dumps([a for a in catalog['apps'] if a is not entry],sort_keys=True,ensure_ascii=False)==before
+          catalog['updatedAt']=datetime.datetime.now(datetime.timezone.utc).date().isoformat()
+          content=base64.b64encode((json.dumps(catalog,ensure_ascii=False,indent=2)+'\n').encode()).decode()
+          body=dict(message='Replace store Navigator with verified TENET Alice text V4.1.2',content=content,sha=meta['sha'],branch='main')
+          proc=subprocess.run(['gh','api','--method','PUT',endpoint,'--input','-'],input=json.dumps(body),text=True,capture_output=True,check=True)
+          print('Catalog commit:',json.loads(proc.stdout)['commit']['sha'])
+          final=json.loads(base64.b64decode(json.loads(gh(endpoint+'?ref=main'))['content']))
+          assert [a for a in final['apps'] if a['packageName']=='ru.yandex.yandexnavi']==[entry]
+          assert json.dumps([a for a in final['apps'] if a['packageName']!='ru.yandex.yandexnavi'],sort_keys=True,ensure_ascii=False)==before
+          print('PASS public APK integrity, original signing certificate, exactly one catalog entry updated')
+          PY
