@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "storeName": "Chery TENET Store",
-  "updatedAt": "2026-12-03",
+  "updatedAt": "2026-12-08",
   "apps": [
     {
       "title": "Fast Task Killer",
@@ -237,10 +237,10 @@
       "versionCode": 39713001,
       "versionName": "3.97.13-v4.1.1",
       "category": "Приложения",
-      "description": "Яндекс Навигатор V4.1.1: исправлен вылет при первом запуске, поддержка Алисы и вызов голосового помощника с кнопки руля.",
-      "apkUrl": "https://github.com/erlanalina-oss/Chery-TENET-Control/releases/download/store-001/Yandex_Navigator_3_97_13_V4_1_1_ALICE_MIC_FIRST_START_FIX.apk",
-      "sha256": "2de93d3a459b182fc7060b605655eebe65d3960c03c74e7d747bd0922d108842",
-      "sizeBytes": 120779403,
+      "description": "Мод V4.1.2 для Chery TENET Control 8.1.33 и новее: передача голосовых команд и адресов напрямую Алисе, построение маршрута без повторного произнесения. Поддержка кнопки руля сохранена. Внутренний номер APK прежний; при необходимости установите поверх старой версии вручную.",
+      "apkUrl": "https://github.com/erlanalina-oss/Chery-TENET-Control/releases/download/store-001/Yandex-Navigator-3.97.13-TENET-ALICE-TEXT-V4.1.2.apk",
+      "sha256": "b943d85ead6f157e7f13f0677c1d15eb3ff632ece46a6221602eff504f99e35f",
+      "sizeBytes": 121008910,
       "minSdk": 17
     }
   ]
