@@ -1,0 +1,120 @@
+name: Private signed test APK 778
+on:
+  push:
+    branches: ['ci/private-test-build-778']
+    paths: ['.github/workflows/private-test-build-778.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: private-test-build-778
+  cancel-in-progress: false
+jobs:
+  build:
+    if: github.ref == 'refs/heads/ci/private-test-build-778' && github.repository == 'erlanalina-oss/Chery-TENET-Control'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    steps:
+      - name: Check credentials without printing their values
+        env:
+          PRIVATE_BUILD_TOKEN: ${{ secrets.PRIVATE_BUILD_TOKEN }}
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          missing=0
+          for n in PRIVATE_BUILD_TOKEN KEYSTORE_BASE64 KEYSTORE_PASSWORD KEY_ALIAS KEY_PASSWORD; do
+            if [[ -z "${!n}" ]]; then echo "Missing configured secret: $n"; missing=1; fi
+          done
+          test "$missing" = 0
+          GH_TOKEN="$PRIVATE_BUILD_TOKEN" gh api repos/erlanalina-oss/Chery-TENET-Build --jq .private | grep -Fx true
+      - uses: actions/checkout@v4
+        with:
+          repository: erlanalina-oss/Chery-TENET-Build
+          ref: 6974f667519362b6b0da48c635fc3044b296b37a
+          token: ${{ secrets.PRIVATE_BUILD_TOKEN }}
+          persist-credentials: false
+          path: private-build
+      - uses: actions/checkout@v4
+        with:
+          repository: erlanalina-oss/Chery-TENET-Build
+          ref: delivery/9.0.13-48723677440-1
+          token: ${{ secrets.PRIVATE_BUILD_TOKEN }}
+          persist-credentials: false
+          path: private-build/delivery
+          sparse-checkout: |
+            Chery-TENET-Control-9.0.13-SMART-OEM-SOURCE.zip.part000
+            Chery-TENET-Control-9.0.13-SMART-OEM-SOURCE.zip.part001
+            Chery-TENET-Control-9.0.13-SMART-OEM-SOURCE.zip.part002
+            Chery-TENET-Control-9.0.13.apk
+            SHA256SUMS.txt
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-disabled: true
+          add-job-summary: never
+          dependency-graph: disabled
+      - name: Run pinned private build and deliver only to private release
+        env:
+          PRIVATE_BUILD_TOKEN: ${{ secrets.PRIVATE_BUILD_TOKEN }}
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          python3 -c 'import yaml' || python3 -m pip install --quiet PyYAML
+          python3 - <<'PY'
+          import os, pathlib, subprocess, yaml, tempfile
+          root=pathlib.Path("private-build").resolve()
+          private_repo="erlanalina-oss/Chery-TENET-Build"
+          sha="6974f667519362b6b0da48c635fc3044b296b37a"
+          assert subprocess.check_output(["git","rev-parse","HEAD"],cwd=root,text=True).strip()==sha
+          names=("PRIVATE_BUILD_TOKEN","KEYSTORE_BASE64","KEYSTORE_PASSWORD","KEY_ALIAS","KEY_PASSWORD")
+          secrets={k:os.environ[k] for k in names}
+          env={k:v for k,v in os.environ.items() if k not in names}
+          env.pop("GH_TOKEN",None)
+          env.pop("GITHUB_TOKEN",None)
+          env.update(GITHUB_REPOSITORY=private_repo,GITHUB_WORKSPACE=str(root),
+                     GITHUB_SHA=sha,GITHUB_REF_NAME="fix/9.1.1-778-voice-stock-callbacks")
+          path=root/".github/workflows/build-signed-778.yml"
+          steps=yaml.safe_load(path.read_text())["jobs"]["test"]["steps"]
+          delivered=False
+          with tempfile.TemporaryDirectory(prefix="private-build-") as tmp:
+              for n in ("GITHUB_STEP_SUMMARY","GITHUB_ENV","GITHUB_OUTPUT","GITHUB_PATH"):
+                  env[n]=str(pathlib.Path(tmp)/n)
+              for i,step in enumerate(steps):
+                  if "run" not in step: continue
+                  if step.get("if"): continue
+                  local=dict(env)
+                  for k,v in step.get("env",{}).items():
+                      refs={"${{ github.token }}":"PRIVATE_BUILD_TOKEN",
+                            "${{ secrets.KEYSTORE_BASE64 }}":"KEYSTORE_BASE64",
+                            "${{ secrets.KEYSTORE_PASSWORD }}":"KEYSTORE_PASSWORD",
+                            "${{ secrets.KEY_ALIAS }}":"KEY_ALIAS",
+                            "${{ secrets.KEY_PASSWORD }}":"KEY_PASSWORD"}
+                      if v not in refs: raise SystemExit("Unexpected private workflow environment")
+                      local[k]=secrets[refs[v]]
+                  script=step["run"].replace("${{ github.event.repository.private }}","true")
+                  if "${{" in script: raise SystemExit("Unsupported private workflow expression")
+                  with open(pathlib.Path(tmp)/"build.log","wb") as log:
+                      result=subprocess.run(["bash","-e","-o","pipefail","-c",script],cwd=root,env=local,stdout=log,stderr=subprocess.STDOUT)
+                  if result.returncode:
+                      raise SystemExit(f"Private build stage {i+1} failed; private output withheld")
+                  print(f"Private build stage {i+1}: passed",flush=True)
+                  if step.get("id")=="private_release":
+                      delivered=True
+                      break
+          if not delivered: raise SystemExit("Private delivery was not reached")
+          print("Signed test APK verified and delivered to the private release only.")
+          PY
+      - name: Remove private files from ephemeral runner
+        if: always()
+        run: |
+          rm -rf -- "$GITHUB_WORKSPACE/private-build"
