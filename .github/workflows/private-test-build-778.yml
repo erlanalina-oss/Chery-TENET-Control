@@ -94,15 +94,17 @@ jobs:
                   if step.get("if"): continue
                   local=dict(env)
                   for k,v in step.get("env",{}).items():
-                      refs={"${{ github.token }}":"PRIVATE_BUILD_TOKEN",
-                            "${{ secrets.KEYSTORE_BASE64 }}":"KEYSTORE_BASE64",
-                            "${{ secrets.KEYSTORE_PASSWORD }}":"KEYSTORE_PASSWORD",
-                            "${{ secrets.KEY_ALIAS }}":"KEY_ALIAS",
-                            "${{ secrets.KEY_PASSWORD }}":"KEY_PASSWORD"}
+                      prefix=chr(36)+"{{"
+                      refs={prefix+" github.token }}":"PRIVATE_BUILD_TOKEN",
+                            prefix+" secrets.KEYSTORE_BASE64 }}":"KEYSTORE_BASE64",
+                            prefix+" secrets.KEYSTORE_PASSWORD }}":"KEYSTORE_PASSWORD",
+                            prefix+" secrets.KEY_ALIAS }}":"KEY_ALIAS",
+                            prefix+" secrets.KEY_PASSWORD }}":"KEY_PASSWORD"}
                       if v not in refs: raise SystemExit("Unexpected private workflow environment")
                       local[k]=secrets[refs[v]]
-                  script=step["run"].replace("${{ github.event.repository.private }}","true")
-                  if "${{" in script: raise SystemExit("Unsupported private workflow expression")
+                  prefix=chr(36)+"{{"
+                  script=step["run"].replace(prefix+" github.event.repository.private }}","true")
+                  if prefix in script: raise SystemExit("Unsupported private workflow expression")
                   with open(pathlib.Path(tmp)/"build.log","wb") as log:
                       result=subprocess.run(["bash","-e","-o","pipefail","-c",script],cwd=root,env=local,stdout=log,stderr=subprocess.STDOUT)
                   if result.returncode:
