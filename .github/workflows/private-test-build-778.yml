@@ -106,9 +106,27 @@ jobs:
                   prefix=chr(36)+"{{"
                   script=step["run"].replace(prefix+" github.event.repository.private }}","true")
                   if prefix in script: raise SystemExit("Unsupported private workflow expression")
-                  with open(pathlib.Path(tmp)/"build.log","wb") as log:
+                  logpath=pathlib.Path(tmp)/"build.log"
+                  # Only for the non-secret seat validation stage, report numeric
+                  # source locations and fixed categories, never raw build output.
+                  diagnostic=(i+1==33 and not step.get("env"))
+                  if diagnostic:
+                      script="trap 'printf \"TENET_DIAG_LINE=%s\\\\n\" \"$LINENO\"' ERR\n"+script
+                  with open(logpath,"wb") as log:
                       result=subprocess.run(["bash","-e","-o","pipefail","-c",script],cwd=root,env=local,stdout=log,stderr=subprocess.STDOUT)
                   if result.returncode:
+                      if diagnostic:
+                          import re
+                          output=logpath.read_text(encoding="utf-8",errors="replace")
+                          locations=re.findall(r"^TENET_DIAG_LINE=([0-9]{1,3})$",output,re.M)
+                          if locations: print("Seat validation shell line: "+locations[-1],flush=True)
+                          lines=re.findall(r'File "[^"\n]*tiggo8_seats_779\.py", line ([0-9]{1,5})',output)
+                          if lines: print("Seat patch Python lines: "+",".join(lines[-4:]),flush=True)
+                          for n,name in enumerate(("AssertionError","FileNotFoundError","SyntaxError","cannot find symbol","incompatible types","has private access","NoClassDefFoundError","FAILED"),1):
+                              if name in output: print("Seat validation diagnostic category: "+str(n),flush=True)
+                          for n,name in enumerate(("Tiggo8Seat779.java","Tiggo8Seat779Test.java","CarKitSeat755.java","TiggoSeatProfiles849.java"),1):
+                              for line in re.findall(re.escape(name)+r":([0-9]{1,5}): error:",output)[:5]:
+                                  print("Seat validation Java location: "+str(n)+":"+line,flush=True)
                       raise SystemExit(f"Private build stage {i+1} failed; private output withheld")
                   print(f"Private build stage {i+1}: passed",flush=True)
                   if step.get("id")=="private_release":
