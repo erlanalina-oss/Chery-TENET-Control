@@ -127,6 +127,27 @@ jobs:
                           for n,name in enumerate(("Tiggo8Seat779.java","Tiggo8Seat779Test.java","CarKitSeat755.java","TiggoSeatProfiles849.java"),1):
                               for line in re.findall(re.escape(name)+r":([0-9]{1,5}): error:",output)[:5]:
                                   print("Seat validation Java location: "+str(n)+":"+line,flush=True)
+                          # Retain exact failed assertions and the existing mapping only in the
+                          # already authorized private repository, never in the public log.
+                          try:
+                              import json,base64
+                              gh_env=dict(env,GH_TOKEN=secrets["PRIVATE_BUILD_TOKEN"])
+                              def gh(args,body=None):
+                                  return subprocess.run(["gh","api"]+args,input=body,text=True,stdout=subprocess.PIPE,stderr=subprocess.PIPE,env=gh_env,check=True)
+                              if gh(["repos/"+private_repo,"--jq",".private"]).stdout.strip()!="true":
+                                  raise RuntimeError("private repository required")
+                              src=root/"project/app/src/main/java/com/example/cherytenetcontrol"
+                              test=root/"project/tests/Tiggo8Seat779Test.java"
+                              selected=[line for line in output.splitlines() if "AssertionError:" in line or "Tiggo8Seat779Test.java:" in line]
+                              report={"failed_test":selected,"mapping":(src/"TiggoSeatProfiles849.java").read_text(encoding="utf-8"),"test":test.read_text(encoding="utf-8")}
+                              endpoint="repos/"+private_repo+"/contents/diagnostics/seat-validation-779.json"
+                              body={"message":"Retain private 779 assertion diagnostic","branch":"diagnostics/779-seat-check","content":base64.b64encode(json.dumps(report,ensure_ascii=False).encode()).decode()}
+                              existing=subprocess.run(["gh","api",endpoint+"?ref=diagnostics/779-seat-check","--jq",".sha"],text=True,stdout=subprocess.PIPE,stderr=subprocess.PIPE,env=gh_env)
+                              if existing.returncode==0: body["sha"]=existing.stdout.strip()
+                              gh(["--method","PUT",endpoint,"--input","-"],json.dumps(body))
+                              print("Private assertion report saved",flush=True)
+                          except Exception:
+                              print("Private assertion report could not be saved",flush=True)
                       raise SystemExit(f"Private build stage {i+1} failed; private output withheld")
                   print(f"Private build stage {i+1}: passed",flush=True)
                   if step.get("id")=="private_release":
