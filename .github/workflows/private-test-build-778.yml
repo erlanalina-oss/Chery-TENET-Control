@@ -1,4 +1,4 @@
-name: Private signed test APK 778
+name: Private signed test APK 779
 on:
   push:
     branches: ['ci/private-test-build-778']
@@ -34,7 +34,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: erlanalina-oss/Chery-TENET-Build
-          ref: 6974f667519362b6b0da48c635fc3044b296b37a
+          ref: cb2afba3f33683d41e4094521ad1a1db68705c9f
           token: ${{ secrets.PRIVATE_BUILD_TOKEN }}
           persist-credentials: false
           path: private-build
@@ -75,7 +75,7 @@ jobs:
           import os, pathlib, subprocess, yaml, tempfile
           root=pathlib.Path("private-build").resolve()
           private_repo="erlanalina-oss/Chery-TENET-Build"
-          sha="6974f667519362b6b0da48c635fc3044b296b37a"
+          sha="cb2afba3f33683d41e4094521ad1a1db68705c9f"
           assert subprocess.check_output(["git","rev-parse","HEAD"],cwd=root,text=True).strip()==sha
           names=("PRIVATE_BUILD_TOKEN","KEYSTORE_BASE64","KEYSTORE_PASSWORD","KEY_ALIAS","KEY_PASSWORD")
           secrets={k:os.environ[k] for k in names}
@@ -83,8 +83,8 @@ jobs:
           env.pop("GH_TOKEN",None)
           env.pop("GITHUB_TOKEN",None)
           env.update(GITHUB_REPOSITORY=private_repo,GITHUB_WORKSPACE=str(root),
-                     GITHUB_SHA=sha,GITHUB_REF_NAME="fix/9.1.1-778-voice-stock-callbacks")
-          path=root/".github/workflows/build-signed-778.yml"
+                     GITHUB_SHA=sha,GITHUB_REF_NAME="fix/9.1.1-779-tiggo8-seats")
+          path=root/".github/workflows/build-signed-779.yml"
           steps=yaml.safe_load(path.read_text())["jobs"]["test"]["steps"]
           delivered=False
           with tempfile.TemporaryDirectory(prefix="private-build-") as tmp:
