@@ -19,7 +19,7 @@ jobs:
           j=json.load(open('/tmp/tenet-key.json'))
           assert j['algorithm']=='ECDSA-P256-SHA256'
           k=base64.b64decode(j['spki'],validate=True)
-          assert len(k)==91 and k[:26].hex()=='3059301306072a8648ce3d020106082a8648ce3d03010703420004'
+          assert len(k)==91 and k[:27].hex()=='3059301306072a8648ce3d020106082a8648ce3d03010703420004'
           print('PUBLIC_SPKI='+j['spki'])
           print('PUBLIC_SHA256='+hashlib.sha256(k).hexdigest())
           PY
