@@ -1,0 +1,25 @@
+name: Read public TENET issuer 788
+on:
+  push:
+    branches: [ci/private-test-build-778]
+    paths: ['.github/workflows/read-tenet-issuer-788.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  public-key:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fetch and validate public issuer key
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --proto '=https' --tlsv1.2 --max-time 20 https://tenet-key-production.up.railway.app/api/license/v3/public-key -o /tmp/tenet-key.json
+          python3 - <<'PY'
+          import json,base64,hashlib
+          j=json.load(open('/tmp/tenet-key.json'))
+          assert j['algorithm']=='ECDSA-P256-SHA256'
+          k=base64.b64decode(j['spki'],validate=True)
+          assert len(k)==91 and k[:26].hex()=='3059301306072a8648ce3d020106082a8648ce3d03010703420004'
+          print('PUBLIC_SPKI='+j['spki'])
+          print('PUBLIC_SHA256='+hashlib.sha256(k).hexdigest())
+          PY
