@@ -34,7 +34,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           repository: erlanalina-oss/Chery-TENET-Build
-          ref: ce9e63f159dbe007ffed4e014ff9348654330ec1
+          ref: 6da1f75433bc032c2370eb89a0cf2997c47acdb2
           token: ${{ secrets.PRIVATE_BUILD_TOKEN }}
           persist-credentials: false
           path: private-build
@@ -75,7 +75,7 @@ jobs:
           import os, pathlib, subprocess, yaml, tempfile
           root=pathlib.Path("private-build").resolve()
           private_repo="erlanalina-oss/Chery-TENET-Build"
-          sha="ce9e63f159dbe007ffed4e014ff9348654330ec1"
+          sha="6da1f75433bc032c2370eb89a0cf2997c47acdb2"
           assert subprocess.check_output(["git","rev-parse","HEAD"],cwd=root,text=True).strip()==sha
           names=("PRIVATE_BUILD_TOKEN","KEYSTORE_BASE64","KEYSTORE_PASSWORD","KEY_ALIAS","KEY_PASSWORD")
           secrets={k:os.environ[k] for k in names}
