@@ -1,0 +1,77 @@
+name: Private TTS compatibility probe 795
+on:
+  push:
+    branches: ['ci/private-test-build-778']
+    paths: ['.github/workflows/private-tts-probe-795.yml']
+permissions:
+  contents: read
+jobs:
+  probe:
+    if: github.ref == 'refs/heads/ci/private-test-build-778' && github.repository == 'erlanalina-oss/Chery-TENET-Control'
+    runs-on: ubuntu-24.04
+    environment: private-build
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: erlanalina-oss/Chery-TENET-Build
+          ref: 559d78d537fbe5f331d0599a2980f0150168e122
+          token: ${{ secrets.PRIVATE_BUILD_TOKEN }}
+          persist-credentials: false
+          path: private-probe
+          sparse-checkout: |
+            opt9016/tts_probe_795.py
+          sparse-checkout-cone-mode: false
+      - uses: actions/checkout@v4
+        with:
+          repository: erlanalina-oss/Chery-TENET-Build
+          ref: delivery/9.0.13-48723677440-1
+          token: ${{ secrets.PRIVATE_BUILD_TOKEN }}
+          persist-credentials: false
+          path: private-delivery
+          sparse-checkout: |
+            Chery-TENET-Control-9.0.13-SMART-OEM-SOURCE.zip.part000
+            Chery-TENET-Control-9.0.13-SMART-OEM-SOURCE.zip.part001
+            Chery-TENET-Control-9.0.13-SMART-OEM-SOURCE.zip.part002
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Test pinned public model, inspect private AAR, preserve private report
+        env:
+          GH_TOKEN: ${{ secrets.PRIVATE_BUILD_TOKEN }}
+        run: |
+          set -euo pipefail
+          test "$(gh api repos/erlanalina-oss/Chery-TENET-Build --jq .private)" = true
+          mkdir -p "$RUNNER_TEMP/tts795/app/libs" "$RUNNER_TEMP/tts795-output"
+          cat private-delivery/Chery-TENET-Control-9.0.13-SMART-OEM-SOURCE.zip.part* > "$RUNNER_TEMP/tts795-base.zip"
+          python - <<'PY'
+          import zipfile,os
+          from pathlib import Path
+          root=Path(os.environ["RUNNER_TEMP"])
+          with zipfile.ZipFile(root/"tts795-base.zip") as z:
+              for n in z.namelist():
+                  if n.endswith(".aar") and "sherpa" in n.lower():
+                      (root/"tts795/app/libs"/Path(n).name).write_bytes(z.read(n))
+          PY
+          python -m pip install --disable-pip-version-check --quiet "numpy==1.26.4" "onnxruntime==1.20.1" "transformers==4.46.3"
+          result=0
+          python private-probe/opt9016/tts_probe_795.py "$RUNNER_TEMP/tts795" "$RUNNER_TEMP/tts795-output" > "$RUNNER_TEMP/tts795.log" 2>&1 || result=$?
+          python - <<'PY'
+          import base64,json,subprocess,os
+          from pathlib import Path
+          p=Path(os.environ["RUNNER_TEMP"])/"tts795-output/report.json"
+          if not p.is_file():raise SystemExit("Probe did not produce report")
+          report=json.loads(p.read_text())
+          endpoint="repos/erlanalina-oss/Chery-TENET-Build/contents/diagnostics/tts-probe-795.json"
+          body={"message":"Retain private TTS compatibility probe 795","branch":"diagnostics/779-seat-check","content":base64.b64encode(p.read_bytes()).decode()}
+          current=subprocess.run(["gh","api",endpoint+"?ref=diagnostics/779-seat-check","--jq",".sha"],capture_output=True,text=True)
+          if current.returncode==0:body["sha"]=current.stdout.strip()
+          subprocess.run(["gh","api","--method","PUT",endpoint,"--input","-"],input=json.dumps(body),text=True,stdout=subprocess.PIPE,stderr=subprocess.PIPE,check=True)
+          print("TTS probe status:",report["status"],"; samples:",len(report.get("samples",[])),"; Android playback unverified")
+          PY
+          test "$result" = 0
+      - name: Remove private source and model files
+        if: always()
+        run: |
+          rm -rf private-probe private-delivery "$RUNNER_TEMP/tts795" "$RUNNER_TEMP/tts795-output" "$RUNNER_TEMP/tts795-base.zip" "$RUNNER_TEMP/tts795.log"
