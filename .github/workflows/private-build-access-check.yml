@@ -1,0 +1,31 @@
+name: Private source access check
+on:
+  push:
+    branches: ['diagnostics/hosted-runner-check']
+    paths: ['build-control/check-private-access.txt']
+permissions: {}
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Verify read-only access without exposing source
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.TENET_BUILD_READ_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "${GH_TOKEN:-}" ]; then
+            echo "::error::Private source read secret is not configured."
+            exit 1
+          fi
+          repo=erlanalina-oss/Chery-TENET-Build
+          if ! gh api "repos/$repo" --jq '.private == true' 2>/dev/null | grep -qx true; then
+            echo "::error::Private repository access check failed."
+            exit 1
+          fi
+          if ! gh api "repos/$repo/contents/opt9016/voice_responsive_818.py?ref=fix%2Fvoice-responsive-818" --silent 2>/dev/null; then
+            echo "::error::Read access to the prepared version is unavailable."
+            exit 1
+          fi
+          echo "Private source access confirmed. No source or signing material published."
