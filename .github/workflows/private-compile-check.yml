@@ -1,0 +1,92 @@
+name: Private Android compilation preflight
+on:
+  push:
+    branches: ['diagnostics/hosted-runner-check']
+    paths: ['.github/workflows/private-compile-check.yml']
+permissions: {}
+concurrency:
+  group: private-compile-preflight
+  cancel-in-progress: false
+jobs:
+  compile:
+    if: github.repository == 'erlanalina-oss/Chery-TENET-Control' && github.ref == 'refs/heads/diagnostics/hosted-runner-check'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 70
+    steps:
+      - name: Prepare standard Java and Gradle tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -x "${JAVA_HOME_17_X64:?}/bin/javac"
+          echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_17_X64/bin" >> "$GITHUB_PATH"
+          test -x "${ANDROID_HOME:?}/cmdline-tools/latest/bin/sdkmanager"
+          curl -fsSL --retry 3 https://services.gradle.org/distributions/gradle-8.7-bin.zip -o "$RUNNER_TEMP/gradle.zip"
+          curl -fsSL --retry 3 https://services.gradle.org/distributions/gradle-8.7-bin.zip.sha256 -o "$RUNNER_TEMP/gradle.sha256"
+          printf '%s  %s\n' "$(cat "$RUNNER_TEMP/gradle.sha256")" "$RUNNER_TEMP/gradle.zip" | sha256sum -c -
+          unzip -q "$RUNNER_TEMP/gradle.zip" -d "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/gradle-8.7/bin" >> "$GITHUB_PATH"
+          python3 -c 'import yaml' || python3 -m pip install --quiet PyYAML
+      - name: Run pinned private compilation without public output
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.TENET_BUILD_READ_TOKEN }}
+        run: |
+          set -euo pipefail
+          umask 077
+          test -n "${GH_TOKEN:-}"
+          work=$(mktemp -d "$RUNNER_TEMP/compile-private.XXXXXXXX")
+          trap 'rm -rf "$work"' EXIT
+          export PRIVATE_BUILD_ROOT="$work"
+          export PRIVATE_SOURCE_SHA=a63d63186e233a1beba58430d640285f469d40b5
+          export PRIVATE_BASE_SHA=11564a0eda364dd56abceebe9a3aaf7d9e2ee1c4
+          export PRIVATE_REPO=erlanalina-oss/Chery-TENET-Build
+          export GIT_TERMINAL_PROMPT=0
+          if ! (
+            set -e
+            git -c credential.helper= -c 'credential.helper=!gh auth git-credential' clone --quiet --depth 1 --single-branch --branch fix/voice-responsive-818 "https://github.com/$PRIVATE_REPO.git" "$work/src"
+            test "$(git -C "$work/src" rev-parse HEAD)" = "$PRIVATE_SOURCE_SHA"
+            git -c credential.helper= -c 'credential.helper=!gh auth git-credential' clone --quiet --depth 1 --single-branch --filter=blob:none --sparse --branch delivery/9.0.13-48723677440-1 "https://github.com/$PRIVATE_REPO.git" "$work/src/delivery"
+            git -C "$work/src/delivery" -c credential.helper= -c 'credential.helper=!gh auth git-credential' sparse-checkout set --no-cone 'Chery-TENET-Control-9.0.13-SMART-OEM-SOURCE.zip.part000' 'Chery-TENET-Control-9.0.13-SMART-OEM-SOURCE.zip.part001' 'Chery-TENET-Control-9.0.13-SMART-OEM-SOURCE.zip.part002' 'Chery-TENET-Control-9.0.13.apk' 'SHA256SUMS.txt'
+            test "$(git -C "$work/src/delivery" rev-parse HEAD)" = "$PRIVATE_BASE_SHA"
+          ) >"$work/checkout.log" 2>&1; then
+            echo "::error::Private checkout failed or pinned revisions changed."
+            exit 1
+          fi
+          echo "Private revisions verified."
+          python3 - <<'PY'
+          import os, pathlib, subprocess, sys, yaml
+          root = pathlib.Path(os.environ["PRIVATE_BUILD_ROOT"])
+          src = root / "src"
+          tmp = root / "tmp"
+          tmp.mkdir()
+          workflow = yaml.safe_load((src / ".github/workflows/build-signed-779.yml").read_text())
+          steps = workflow["jobs"]["test"]["steps"]
+          sign = [i for i, s in enumerate(steps) if s.get("name") == "Sign and compare to original 9.0.13 certificate"]
+          assert len(sign) == 1
+          token = os.environ["GH_TOKEN"]
+          env = {k:v for k,v in os.environ.items() if not k.startswith(("GITHUB_", "ACTIONS_")) and k != "GH_TOKEN"}
+          env.update({"GITHUB_REPOSITORY": os.environ["PRIVATE_REPO"], "GITHUB_WORKSPACE": str(src), "RUNNER_TEMP": str(tmp)})
+          count = 0
+          for step in steps[:sign[0]]:
+              if "uses" in step:
+                  assert step["uses"] in ("actions/checkout@v4", "actions/setup-java@v4", "gradle/actions/setup-gradle@v4", "actions/upload-artifact@v4")
+                  continue
+              assert "run" in step
+              assert not set(step) - {"name", "run", "env"}
+              assert not any(x in step["run"] for x in ("secrets.", "${{", "GITHUB_STEP_SUMMARY", "GITHUB_OUTPUT", "GITHUB_ENV", "GITHUB_PATH"))
+              se = dict(env)
+              if step.get("env"):
+                  assert step["env"] == {"GH_TOKEN": "${{ github.token }}"}
+                  se["GH_TOKEN"] = token
+              count += 1
+              with (root / ("stage-%03d.log" % count)).open("wb") as out:
+                  result = subprocess.run(["bash","--noprofile","--norc","-eo","pipefail","-c",step["run"]], cwd=src, env=se, stdout=out, stderr=subprocess.STDOUT)
+              if result.returncode:
+                  print("::error::Private build stage %d failed (exit %d). Private logs not published." % (count, result.returncode), flush=True)
+                  sys.exit(1)
+              print("Private build stage %d passed." % count, flush=True)
+          apk = tmp / "unsigned.apk"
+          assert apk.is_file() and apk.stat().st_size > 1000000
+          print("PASS: compilation and unsigned package checks completed. No APK, logs, source, or signing secrets published.", flush=True)
+          PY
