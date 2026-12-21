@@ -1,0 +1,65 @@
+name: Private CarKit analysis
+on:
+  push:
+    branches: ['ci/private-test-build-778']
+    paths: ['.github/workflows/carkit-private-analysis.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  analyze:
+    environment: private-build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: erlanalina-oss/Chery-TENET-Build
+          ref: 2f9aefb3e782f59d2af77f699aa0596344c06307
+          token: ${{ secrets.PRIVATE_BUILD_TOKEN }}
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Static analysis
+        run: |
+          mkdir -p /tmp/report
+          (
+          set -euxo pipefail
+          python3 -c 'import zipfile,pathlib; z=zipfile.ZipFile("Carkit Turbodog 703002570AA.zip"); n=next(n for n in z.namelist() if n.rstrip("/").split("/")[-1]=="CK"); pathlib.Path("/tmp/carkit.apk").write_bytes(z.read(n)); assert zipfile.is_zipfile("/tmp/carkit.apk")'
+          curl -fL --retry 3 https://github.com/skylot/jadx/releases/download/v1.5.3/jadx-1.5.3.zip -o /tmp/jadx.zip
+          unzip -q /tmp/jadx.zip -d /tmp/jadx
+          bash /tmp/jadx/bin/jadx -j 4 -d /tmp/report/src /tmp/carkit.apk || test -d /tmp/report/src/sources
+          find /tmp/report/src/sources -name '*.java' | wc -l
+          ) >/tmp/report/analysis.log 2>&1 || touch /tmp/report/failed
+      - name: Save diagnostic and selected source privately
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.PRIVATE_BUILD_TOKEN }}
+        run: |
+          python3 - <<'PY'
+          import pathlib,subprocess,json,base64,re
+          repo="erlanalina-oss/Chery-TENET-Build"
+          assert subprocess.check_output(["gh","api","repos/"+repo,"--jq",".private"],text=True).strip()=="true"
+          root=pathlib.Path("/tmp/report")
+          src=root/"src/sources"
+          pattern=re.compile(r"HVAC_FUNC_|BCM_FUNC_|open_window_|close_windows|setRadioSource|getPartialResult|isEndpoint|AudioTrack|silero",re.I)
+          selected=[]
+          for p in src.rglob("*.java"):
+              s=p.read_text(errors="replace")
+              if pattern.search(s): selected.append((str(p.relative_to(src)),s))
+          report={"log":(root/"analysis.log").read_text(errors="replace")[-20000:] if (root/"analysis.log").exists() else "missing","files":[n for n,s in selected],"failed":(root/"failed").exists()}
+          def put(path,data):
+              endpoint="repos/"+repo+"/contents/"+path
+              body={"message":"Private CarKit analysis result","branch":"diagnostics/779-seat-check","content":base64.b64encode(data.encode()).decode()}
+              old=subprocess.run(["gh","api",endpoint+"?ref=diagnostics/779-seat-check","--jq",".sha"],capture_output=True,text=True)
+              if old.returncode==0: body["sha"]=old.stdout.strip()
+              subprocess.run(["gh","api","--method","PUT",endpoint,"--input","-"],input=json.dumps(body),text=True,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,check=True)
+          put("diagnostics/carkit-analysis/report.json",json.dumps(report,ensure_ascii=False))
+          for i,(n,s) in enumerate(selected):
+              if i>=100: break
+              if len(s.encode())<700000: put("diagnostics/carkit-analysis/sources/"+n,s)
+          print("Private diagnostic saved; selected files:",len(selected))
+          if report["failed"] or not selected: raise SystemExit(1)
+          PY
