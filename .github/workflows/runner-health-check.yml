@@ -1,0 +1,14 @@
+name: Standard hosted runner health check
+on:
+  push:
+    branches: ['diagnostics/hosted-runner-check']
+    paths: ['.github/workflows/runner-health-check.yml']
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Confirm runner availability
+        run: echo runner-ok
