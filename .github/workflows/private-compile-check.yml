@@ -44,10 +44,10 @@ jobs:
           export GIT_TERMINAL_PROMPT=0
           if ! (
             set -e
-            git -c credential.helper= -c 'credential.helper=!gh auth git-credential' clone --quiet --depth 1 --single-branch --branch fix/voice-responsive-818 "https://github.com/$PRIVATE_REPO.git" "$work/src"
-            test "$(git -C "$work/src" rev-parse HEAD)" = "$PRIVATE_SOURCE_SHA"
-            git -c credential.helper= -c 'credential.helper=!gh auth git-credential' clone --quiet --depth 1 --single-branch --filter=blob:none --sparse --branch delivery/9.0.13-48723677440-1 "https://github.com/$PRIVATE_REPO.git" "$work/src/delivery"
-            git -C "$work/src/delivery" -c credential.helper= -c 'credential.helper=!gh auth git-credential' sparse-checkout set --no-cone 'Chery-TENET-Control-9.0.13-SMART-OEM-SOURCE.zip.part000' 'Chery-TENET-Control-9.0.13-SMART-OEM-SOURCE.zip.part001' 'Chery-TENET-Control-9.0.13-SMART-OEM-SOURCE.zip.part002' 'Chery-TENET-Control-9.0.13.apk' 'SHA256SUMS.txt'
+            git -c credential.helper= -c 'credential.helper=!gh auth git-credential' clone --quiet --depth 1 --single-branch --branch fix/voice-responsive-818 "https://github.com/$PRIVATE_REPO.git" "$work/src" &&
+            test "$(git -C "$work/src" rev-parse HEAD)" = "$PRIVATE_SOURCE_SHA" &&
+            git -c credential.helper= -c 'credential.helper=!gh auth git-credential' clone --quiet --depth 1 --single-branch --filter=blob:none --sparse --branch delivery/9.0.13-48723677440-1 "https://github.com/$PRIVATE_REPO.git" "$work/src/delivery" &&
+            git -C "$work/src/delivery" -c credential.helper= -c 'credential.helper=!gh auth git-credential' sparse-checkout set --no-cone 'Chery-TENET-Control-9.0.13-SMART-OEM-SOURCE.zip.part000' 'Chery-TENET-Control-9.0.13-SMART-OEM-SOURCE.zip.part001' 'Chery-TENET-Control-9.0.13-SMART-OEM-SOURCE.zip.part002' 'Chery-TENET-Control-9.0.13.apk' 'SHA256SUMS.txt' &&
             test "$(git -C "$work/src/delivery" rev-parse HEAD)" = "$PRIVATE_BASE_SHA"
           ) >"$work/checkout.log" 2>&1; then
             echo "::error::Private checkout failed or pinned revisions changed."
@@ -74,10 +74,10 @@ jobs:
                   continue
               assert "run" in step
               assert not set(step) - {"name", "run", "env"}
-              assert not any(x in step["run"] for x in ("secrets.", "${{", "GITHUB_STEP_SUMMARY", "GITHUB_OUTPUT", "GITHUB_ENV", "GITHUB_PATH"))
+              assert not any(x in step["run"] for x in ("secrets.", "$" + "{{", "GITHUB_STEP_SUMMARY", "GITHUB_OUTPUT", "GITHUB_ENV", "GITHUB_PATH"))
               se = dict(env)
               if step.get("env"):
-                  assert step["env"] == {"GH_TOKEN": "${{ github.token }}"}
+                  assert step["env"] == {"GH_TOKEN": "$" + "{{ github.token }}"}
                   se["GH_TOKEN"] = token
               count += 1
               with (root / ("stage-%03d.log" % count)).open("wb") as out:
