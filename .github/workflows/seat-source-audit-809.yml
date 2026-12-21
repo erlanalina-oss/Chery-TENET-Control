@@ -1,0 +1,113 @@
+name: Private seat source audit 809
+on:
+  push:
+    branches: ['ci/private-test-build-778']
+    paths: ['.github/workflows/seat-source-audit-809.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    if: github.ref == 'refs/heads/ci/private-test-build-778' && github.repository == 'erlanalina-oss/Chery-TENET-Control'
+    environment: private-build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: erlanalina-oss/Chery-TENET-Build
+          ref: 14bfa58b044c521ad0752e372f31e04546aa1a63
+          token: ${{ secrets.PRIVATE_BUILD_TOKEN }}
+          persist-credentials: false
+          path: private-build
+      - uses: actions/checkout@v4
+        with:
+          repository: erlanalina-oss/Chery-TENET-Build
+          ref: delivery/9.0.13-48723677440-1
+          token: ${{ secrets.PRIVATE_BUILD_TOKEN }}
+          persist-credentials: false
+          path: private-build/delivery
+          sparse-checkout: |
+            Chery-TENET-Control-9.0.13-SMART-OEM-SOURCE.zip.part000
+            Chery-TENET-Control-9.0.13-SMART-OEM-SOURCE.zip.part001
+            Chery-TENET-Control-9.0.13-SMART-OEM-SOURCE.zip.part002
+            Chery-TENET-Control-9.0.13.apk
+            SHA256SUMS.txt
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Retain private baseline and reconstructed seat transport without building or signing an APK
+        env:
+          PRIVATE_BUILD_TOKEN: ${{ secrets.PRIVATE_BUILD_TOKEN }}
+        run: |
+          set -euo pipefail
+          python3 -c 'import yaml' || python3 -m pip install --quiet PyYAML
+          python3 - <<'PY'
+          import os, pathlib, subprocess, yaml, tempfile, json, base64, hashlib, zipfile
+          root=pathlib.Path("private-build").resolve()
+          repo="erlanalina-oss/Chery-TENET-Build"
+          sha="14bfa58b044c521ad0752e372f31e04546aa1a63"
+          assert subprocess.check_output(["git","rev-parse","HEAD"],cwd=root,text=True).strip()==sha
+          token=os.environ["PRIVATE_BUILD_TOKEN"]
+          env={k:v for k,v in os.environ.items() if k not in ("PRIVATE_BUILD_TOKEN","GH_TOKEN","GITHUB_TOKEN")}
+          env.update(GITHUB_REPOSITORY=repo,GITHUB_WORKSPACE=str(root),GITHUB_SHA=sha,GITHUB_REF_NAME="fix/9.1.1-779-tiggo8-seats")
+          gh_env=dict(env,GH_TOKEN=token)
+          def gh(args,body=None):
+              return subprocess.run(["gh","api"]+args,input=body,text=True,stdout=subprocess.PIPE,stderr=subprocess.PIPE,env=gh_env,check=True).stdout
+          assert gh(["repos/"+repo,"--jq",".private"]).strip()=="true"
+          names={"FuelCarInfoReader.java","Tiggo4Direct848.java","TiggoSeatProfiles849.java","Tiggo4DirectPolicy848.java","SeatTransport905.java","SeatTransport905Policy.java","AutoSeatRoutes752.java","AutoSeatCatalog752.java","CarKitSeat755.java","OemSeatHardwareId.java","DesaySeatProtocol.java","FrontSeatOemBridge.java","DashClimateCore.java","DashboardHome.java","RearSeatOemOptIn.java"}
+          def save(label,data):
+              for name,raw in data.items():
+                  if len(raw)>600000: continue
+                  endpoint="repos/"+repo+"/contents/diagnostics/seat-source-"+label+"/"+name
+                  body={"message":"Retain user-owned seat transport for private audit","branch":"diagnostics/779-seat-check","content":base64.b64encode(raw).decode()}
+                  old=subprocess.run(["gh","api",endpoint+"?ref=diagnostics/779-seat-check","--jq",".sha"],text=True,stdout=subprocess.PIPE,stderr=subprocess.PIPE,env=gh_env)
+                  if old.returncode==0: body["sha"]=old.stdout.strip()
+                  gh(["--method","PUT",endpoint,"--input","-"],json.dumps(body))
+              print("Private source checkpoint",label,len(data),flush=True)
+          # Capture the delivery baseline without modifying the build directory.
+          with tempfile.TemporaryDirectory() as temp:
+              archive=pathlib.Path(temp)/"base.zip"
+              with archive.open("wb") as out:
+                  for part in sorted((root/"delivery").glob("*.zip.part*")):
+                      with part.open("rb") as f:
+                          while chunk:=f.read(1024*1024): out.write(chunk)
+              with zipfile.ZipFile(archive) as z:
+                  base={pathlib.Path(n).name:z.read(n) for n in z.namelist() if pathlib.Path(n).name in names and "/src/main/java/" in n}
+              save("702-baseline",base)
+          steps=yaml.safe_load((root/".github/workflows/build-signed-779.yml").read_text())["jobs"]["test"]["steps"]
+          done=False
+          with tempfile.TemporaryDirectory(prefix="seat-audit-") as tmp:
+              for n in ("GITHUB_STEP_SUMMARY","GITHUB_ENV","GITHUB_OUTPUT","GITHUB_PATH"):
+                  env[n]=str(pathlib.Path(tmp)/n)
+              for i,step in enumerate(steps):
+                  if "run" not in step or step.get("if"): continue
+                  local=dict(env)
+                  for k,v in step.get("env",{}).items():
+                      assert v==chr(36)+"{{ github.token }}"
+                      local[k]=token
+                  prefix=chr(36)+"{{"
+                  script=step["run"].replace(prefix+" github.event.repository.private }}","true")
+                  final=step.get("name","").startswith("Apply exact Tiggo 8 manual profile")
+                  if final:
+                      marker="java -ea -cp \"$RUNNER_TEMP/core-tests\" com.example.cherytenetcontrol.SeatProfileMenu782Test"
+                      assert script.count(marker)==1
+                      script=script.split(marker)[0]+marker+"\n"
+                  assert prefix not in script
+                  with open(pathlib.Path(tmp)/"stage.log","wb") as log:
+                      result=subprocess.run(["bash","-e","-o","pipefail","-c",script],cwd=root,env=local,stdout=log,stderr=subprocess.STDOUT)
+                  if result.returncode:
+                      raise SystemExit("Private source reconstruction stage "+str(i+1)+" failed")
+                  print("Private source stage",i+1,"passed",flush=True)
+                  if final:
+                      src=root/"project/app/src/main/java/com/example/cherytenetcontrol"
+                      save("782-final",{n:(src/n).read_bytes() for n in names if (src/n).is_file()})
+                      done=True
+                      break
+          assert done
+          PY
+      - name: Remove private files from ephemeral runner
+        if: always()
+        run: rm -rf -- "$GITHUB_WORKSPACE/private-build"
