@@ -1,0 +1,38 @@
+name: Release input access check
+on:
+  push:
+    branches: ['diagnostics/hosted-runner-check']
+    paths: ['.github/workflows/release-input-check.yml']
+permissions: {}
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check existing release inputs without exposing their contents
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.TENET_BUILD_READ_TOKEN }}
+        run: |
+          set -euo pipefail
+          umask 077
+          test -n "${GH_TOKEN:-}"
+          work=$(mktemp -d)
+          trap 'rm -rf "$work"' EXIT
+          base=https://api.github.com/repos/erlanalina-oss/Chery-TENET-Build
+          for record in '715 870638975 9ceb502e5e862efbed10d13b9d4c5bad7cb99576c002584d1a35c014be6c33b3' '740 885702060 29f94a488b517c340bf5e16960a81d55e9c937acae5d707e975708b8d320935e' '788 904611217 62cee0d76eb595b64e70a6e984956ac2031189260ea0d69355f197f441a86f15'; do
+            read -r ver id expected <<< "$record"
+            if status=$(curl --silent --show-error --location --max-time 100 --header "Authorization: Bearer $GH_TOKEN" --header "Accept: application/octet-stream" --header "X-GitHub-Api-Version: 2022-11-28" --output "$work/input" --write-out '%{http_code}' "$base/releases/assets/$id" 2>"$work/error"); then
+              echo "Input $ver HTTP $status"
+              if [ "$status" = 200 ]; then
+                actual=$(sha256sum "$work/input" | cut -d' ' -f1)
+                if [ "$actual" = "$expected" ]; then echo "Input $ver checksum OK"; else echo "Input $ver checksum mismatch"; fi
+              fi
+            else
+              echo "Input $ver transport failed"
+            fi
+            rm -f "$work/input"
+          done
+          status=$(curl --silent --show-error --max-time 30 --header "Authorization: Bearer $GH_TOKEN" --header "Accept: application/vnd.github+json" --output "$work/meta" --write-out '%{http_code}' "$base/releases/478194942" 2>"$work/error") || status=transport-error
+          echo "Draft metadata HTTP $status"
+          echo "Diagnostic complete. No binaries or response bodies published."
