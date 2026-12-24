@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "storeName": "Chery TENET Store",
-  "updatedAt": "2026-12-08",
+  "updatedAt": "2026-12-24",
   "apps": [
     {
       "title": "Fast Task Killer",
@@ -136,16 +136,16 @@
       "minSdk": 24
     },
     {
-      "title": "Лайт HD TV",
+      "title": "Лайт - Цифровое ТВ",
       "packageName": "limehd.ru.lite",
-      "versionCode": 523,
-      "versionName": "4.2.1",
+      "versionCode": 627,
+      "versionName": "5.0.5",
       "category": "Приложения",
-      "description": "Тв",
-      "apkUrl": "https://github.com/erlanalina-oss/Chery-TENET-Control/releases/download/store-001/_HD_TV_v4.2.1.%40android_igry_ru.apk",
-      "sha256": "97785397e743654ea4af407482d2dd868f192c8f5d4306ff07598158af77b5eb",
-      "sizeBytes": 40720343,
-      "minSdk": 21
+      "description": "",
+      "apkUrl": "https://github.com/erlanalina-oss/Chery-TENET-Control/releases/download/store-001/LITE_5.0.5_627_GP_release_googleSigned.apk",
+      "sha256": "b06db8e9d40ec8f8060a63ffce8724179883939d971e21195365943e4387a249",
+      "sizeBytes": 69472535,
+      "minSdk": 26
     },
     {
       "title": "Режим ТО",
@@ -172,6 +172,18 @@
       "minSdk": 21
     },
     {
+      "title": "Цифровое ТВ",
+      "packageName": "limehd.ru.ctv",
+      "versionCode": 627,
+      "versionName": "5.0.5",
+      "category": "Приложения",
+      "description": "",
+      "apkUrl": "https://github.com/erlanalina-oss/Chery-TENET-Control/releases/download/store-001/CTV_5.0.5_627_GP_release_googleSigned.apk",
+      "sha256": "c71e086ce53ae2d904752c6029c463f5208fbe6a71217ff3fe4c9ec39a7a2310",
+      "sizeBytes": 69549945,
+      "minSdk": 26
+    },
+    {
       "title": "Эквалайзер",
       "packageName": "com.jazibkhan.equalizer",
       "versionCode": 133,
@@ -189,7 +201,7 @@
       "versionCode": 211,
       "versionName": "1.2",
       "category": "Приложения",
-      "description": "Яндекс Музыка — Я Волна, мод Chery TENET Control с доработанным восстановлением музыкальной сессии. Подпись отличается от прежнего APK; перед установкой проверьте совместимость и сохраните настройки.",
+      "description": "",
       "apkUrl": "https://github.com/erlanalina-oss/Chery-TENET-Control/releases/download/store-001/YaVolna-Chery-TENET-Control-SESSION-TEST.apk",
       "sha256": "1410e95b2a5fc918e3db55e3653f547ff0493d8a2e8062f97b8ff45353da7649",
       "sizeBytes": 8022007,
@@ -237,10 +249,10 @@
       "versionCode": 39713001,
       "versionName": "3.97.13-v4.1.1",
       "category": "Приложения",
-      "description": "Мод V4.1.2 для Chery TENET Control 8.1.33 и новее: передача голосовых команд и адресов напрямую Алисе, построение маршрута без повторного произнесения. Поддержка кнопки руля сохранена. Внутренний номер APK прежний; при необходимости установите поверх старой версии вручную.",
-      "apkUrl": "https://github.com/erlanalina-oss/Chery-TENET-Control/releases/download/store-001/Yandex-Navigator-3.97.13-TENET-ALICE-TEXT-V4.1.2.apk",
-      "sha256": "b943d85ead6f157e7f13f0677c1d15eb3ff632ece46a6221602eff504f99e35f",
-      "sizeBytes": 121008910,
+      "description": "",
+      "apkUrl": "https://github.com/erlanalina-oss/Chery-TENET-Control/releases/download/store-001/Yandex_Navigator_3_97_13_V4_1_1_ALICE_MIC_FIRST_START_FIX.apk",
+      "sha256": "2de93d3a459b182fc7060b605655eebe65d3960c03c74e7d747bd0922d108842",
+      "sizeBytes": 120779403,
       "minSdk": 17
     }
   ]
