@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Published application release tag, e.g. v7.9.265'
+        description: 'Published application release tag, e.g. v7.9.265 or v9.1.1-841'
         required: true
         type: string
 
@@ -59,7 +59,7 @@ jobs:
           from urllib.request import Request, urlopen
 
           PACKAGE = 'com.example.cherytenetcontrol'
-          TAG_PATTERN = re.compile(r'v\d+(?:\.\d+){2,3}', re.ASCII)
+          TAG_PATTERN = re.compile(r'v\d+(?:\.\d+){2,3}(?:-\d+)?', re.ASCII)
           BADGING_PATTERN = re.compile(
               r"^package: name='([^']+)' versionCode='(\d+)' versionName='([^']*)'",
               re.MULTILINE,
@@ -82,7 +82,7 @@ jobs:
               if release.get('draft') or release.get('prerelease'):
                   raise ValueError('Draft/pre-release updates are not published.')
               if release.get('tag_name') != tag or not TAG_PATTERN.fullmatch(tag):
-                  raise ValueError('Release tag must match v7.9.265 (and equal APK versionName).')
+                  raise ValueError('Release tag must match v7.9.265 or v9.1.1-841 (and equal APK versionName).')
               body = (release.get('body') or '').strip()
               if not body:
                   raise ValueError('Release description is empty. Add the list of changes first.')
@@ -152,7 +152,7 @@ jobs:
               tag = os.environ['RELEASE_TAG']
               token = os.environ['GH_TOKEN']
               if not TAG_PATTERN.fullmatch(tag):
-                  raise SystemExit('Release tag must be like v7.9.265; store-* releases are ignored.')
+                  raise SystemExit('Release tag must be like v7.9.265 or v9.1.1-841; store-* releases are ignored.')
               path = Path('update.json')
               if not path.is_file():
                   raise SystemExit('Missing existing update.json; refusing to create a new unknown format.')
