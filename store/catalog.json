@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "storeName": "Chery TENET Store",
-  "updatedAt": "2026-12-24",
+  "updatedAt": "2026-12-25",
   "apps": [
     {
       "title": "Fast Task Killer",
@@ -202,9 +202,9 @@
       "versionName": "1.2",
       "category": "Приложения",
       "description": "",
-      "apkUrl": "https://github.com/erlanalina-oss/Chery-TENET-Control/releases/download/store-001/YaVolna-Chery-TENET-Control-SESSION-TEST.apk",
-      "sha256": "1410e95b2a5fc918e3db55e3653f547ff0493d8a2e8062f97b8ff45353da7649",
-      "sizeBytes": 8022007,
+      "apkUrl": "https://github.com/erlanalina-oss/Chery-TENET-Control/releases/download/store-001/YaVolna-Chery-TENET-Control-AUTOSTART-TEST.apk",
+      "sha256": "7793256bea07548a8b93fd1f9655e071ef50bbf71abb2570acabb9208fb78550",
+      "sizeBytes": 8012982,
       "minSdk": 28
     },
     {
