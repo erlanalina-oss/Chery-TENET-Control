@@ -9,6 +9,10 @@ on:
         description: "Published release tag beginning with store-"
         required: true
         type: string
+      replace_asset:
+        description: "Optional exact APK filename for an intentional same-version replacement"
+        required: false
+        type: string
 
 permissions:
   contents: write
@@ -38,6 +42,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           RELEASE_TAG: ${{ github.event.release.tag_name || inputs.tag }}
+          REPLACE_ASSET: ${{ inputs.replace_asset || '' }}
         run: |
           python3 - <<'PY'
           import datetime
@@ -54,6 +59,7 @@ jobs:
           repository = os.environ['REPO']
           tag = os.environ['RELEASE_TAG']
           token = os.environ['GH_TOKEN']
+          replace_asset = os.environ.get('REPLACE_ASSET', '').strip()
           if not tag.startswith('store-'):
               raise SystemExit('Use a release tag starting with store- (for example store-maps-1.0)')
 
@@ -74,6 +80,8 @@ jobs:
                   raise SystemExit('APK is over 350 MiB and current Chery TENET Store cannot download it: '+asset['name'])
           if not assets:
               raise SystemExit('Release contains no .apk files. Attach APKs before clicking Publish release.')
+          if replace_asset and sum(a['name'] == replace_asset for a in assets) != 1:
+              raise SystemExit('replace_asset must be an exact APK filename in this release.')
 
           aapt = pathlib.Path(os.environ['ANDROID_HOME']) / 'build-tools' / '35.0.0' / 'aapt'
           catalog_path = pathlib.Path('store/catalog.json')
@@ -87,6 +95,22 @@ jobs:
           def take(pattern, text, default=None):
               match = re.search(pattern, text, flags=re.MULTILINE)
               return match.group(1) if match else default
+
+          def select_entry(old, new, filename, explicit):
+              # Equal internal version codes are common for deliberately modified APKs.
+              # Keep the already published choice unless explicitly replacing that asset.
+              if old:
+                  previous_code = int(old.get('versionCode', 0))
+                  if previous_code > new['versionCode']:
+                      return old
+                  if previous_code == new['versionCode'] and filename != explicit:
+                      return old
+                  # Preserve curated names, categories and descriptions on updates.
+                  new = dict(new)
+                  for field in ('title', 'category', 'description'):
+                      if field in old:
+                          new[field] = old[field]
+              return new
 
           with tempfile.TemporaryDirectory(prefix='chery-store-release-') as temp:
               for index, asset in enumerate(assets):
@@ -133,10 +157,11 @@ jobs:
                       sizeBytes=apk_path.stat().st_size, minSdk=min_sdk
                   )
                   old = apps.get(package)
-                  if old and int(old.get('versionCode', 0)) > new['versionCode']:
-                      print('Keeping newer existing entry:', package)
+                  selected = select_entry(old, new, asset['name'], replace_asset)
+                  if selected is old:
+                      print('Keeping selected/newer existing entry:', package, asset['name'])
                       continue
-                  apps[package] = new
+                  apps[package] = selected
                   print('Added:', package, 'version', new['versionName'], 'size', new['sizeBytes'])
 
           catalog['apps'] = sorted(apps.values(), key=lambda app: app.get('title', '').casefold())
